@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Callable
+from typing import Callable, Optional
 
 import paho.mqtt.client as mqtt
 
@@ -12,14 +12,25 @@ class MqttAlarmClient:
         port: int,
         topic: str,
         on_payload: Callable[[dict], None],
+        username: Optional[str] = None,
+        password: Optional[str] = None,
     ) -> None:
         self.host = host
         self.port = port
         self.topic = topic
         self.on_payload = on_payload
+        self.username = username
         self.logger = logging.getLogger(self.__class__.__name__)
 
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        if username:
+            self.client.username_pw_set(username, password)
+            self.logger.info("MQTT-klient konfigurerad med användare '%s'", username)
+        else:
+            self.logger.warning(
+                "MQTT-klient körs ANONYMT - sätt MQTT_USERNAME/MQTT_PASSWORD för auth"
+            )
+
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
         self.client.on_disconnect = self._on_disconnect

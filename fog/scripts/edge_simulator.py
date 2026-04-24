@@ -32,6 +32,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import random
 import signal
 import sys
@@ -198,13 +199,26 @@ class FallDetector:
 # MQTT-publisher - bygger payload i det format alarm_service.py förväntar sig
 # ----------------------------------------------------------------------------
 class AlarmPublisher:
-    def __init__(self, host: str, port: int, device_id: str, topic: str = MQTT_TOPIC) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        device_id: str,
+        topic: str = MQTT_TOPIC,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
+    ) -> None:
         self.host = host
         self.port = port
         self.device_id = device_id
         self.topic = topic
         self.logger = logging.getLogger("AlarmPublisher")
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        if username:
+            self.client.username_pw_set(username, password)
+            self.logger.info("Autentiserar som '%s'", username)
+        else:
+            self.logger.warning("Ansluter ANONYMT (ingen --username angiven)")
 
     def connect(self) -> None:
         self.logger.info("Ansluter till MQTT-broker %s:%s", self.host, self.port)
@@ -301,7 +315,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--auto-min", type=int, default=10, help="Minsta antal sek mellan auto-fall")
     parser.add_argument("--auto-max", type=int, default=30, help="Största antal sek mellan auto-fall")
     parser.add_argument("--verbose", action="store_true", help="Logga varje accelerometersample")
-    return parser.parse_args()
+    parser.add_argument("--username", default=None,
+                        help="MQTT-användarnamn (alt. sätt via MQTT_USERNAME)")
+    parser.add_argument("--password", default=None,
+                        help="MQTT-lösenord (alt. sätt via MQTT_PASSWORD)")
+    args = parser.parse_args()
+
+    # Fall tillbaka på miljövariabler om flagga inte gavs
+    if args.username is None:
+        args.username = os.getenv("MQTT_USERNAME") or None
+    if args.password is None:
+        args.password = os.getenv("MQTT_PASSWORD") or None
+    return args
 
 
 def main() -> int:
@@ -316,7 +341,10 @@ def main() -> int:
 
     sim = AccelerometerSimulator()
     detector = FallDetector(logging.getLogger("FallDetector"))
-    publisher = AlarmPublisher(args.host, args.port, args.device_id, args.topic)
+    publisher = AlarmPublisher(
+        args.host, args.port, args.device_id, args.topic,
+        username=args.username, password=args.password,
+    )
 
     try:
         publisher.connect()

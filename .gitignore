@@ -7,6 +7,11 @@ __pycache__/
 
 # Env
 .env
+# Demo-undantag: dessa innehåller avsiktligt öppna demo-credentials
+# och behöver versionshanteras så de deployeras till Pi:n.
+# I produktion ska dessa tas bort från git och ersättas med en secrets manager.
+!fog/config/.env
+!fog/config/.env.sim
 
 # Database
 *.db

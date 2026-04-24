@@ -6,7 +6,7 @@ import time
 from threading import Event
 
 from src.alarm_service import AlarmService
-from src.config import get_settings
+from src.config import get_settings, load_dotenv
 from src.database import AlarmDatabase
 from src.mqtt_client import MqttAlarmClient
 
@@ -30,6 +30,12 @@ def handle_shutdown(signum, frame) -> None:
 def main() -> int:
     configure_logging()
     logger = logging.getLogger("main")
+
+    # Läs .env-filen för MQTT-credentials och andra inställningar
+    dotenv_path = os.getenv("FALLARM_ENV_FILE", "config/.env")
+    load_dotenv(dotenv_path)
+    logger.info("Försökte läsa .env från '%s'", dotenv_path)
+
     settings = get_settings()
 
     logger.info("Startar %s", settings.app_name)
@@ -43,6 +49,8 @@ def main() -> int:
         port=settings.mqtt_port,
         topic=settings.mqtt_topic,
         on_payload=alarm_service.handle_payload,
+        username=settings.mqtt_username,
+        password=settings.mqtt_password,
     )
 
     signal.signal(signal.SIGINT, handle_shutdown)
