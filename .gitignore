@@ -27,3 +27,10 @@ __pycache__/
 
 # Misc
 *.swp
+
+# Edge / PlatformIO
+edge/.pio/
+edge/sdkconfig.esp32-*-1
+edge/sdkconfig.old
+# Edge WiFi-credentials (commit endast wifi_config.h.example)
+edge/src/wifi_config.h

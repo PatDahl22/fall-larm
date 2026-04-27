@@ -1,0 +1,37 @@
+# Default-värden som PlatformIO använder första gången sdkconfig genereras
+# (om sdkconfig.esp32-c6-devkitc-1 inte redan finns för boarden). Tweakar
+# några saker som krävs för WiFi + MQTT på C6 utan att Pat ska behöva mecka
+# i menuconfig manuellt.
+
+# === Loggning ===
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
+
+# === FreeRTOS ===
+CONFIG_FREERTOS_HZ=1000
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
+
+# === WiFi ===
+# Buffer-storlekar default är OK för en station-mode anslutning. Ökar bara
+# antalet TX-buffrar lite för att klara MQTT-publicering parallellt med
+# WiFi-management-frames.
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=32
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
+
+# === LWIP / TCP ===
+CONFIG_LWIP_SO_REUSE=y
+CONFIG_LWIP_TCP_KEEPIDLE=60
+CONFIG_LWIP_TCP_KEEPINTVL=10
+CONFIG_LWIP_TCP_KEEPCNT=3
+
+# === MBEDTLS / Crypto ===
+# Behövs senare i Fas B när vi lägger på TLS. Skadar inte att ha aktiverat nu.
+CONFIG_MBEDTLS_HARDWARE_AES=y
+CONFIG_MBEDTLS_HARDWARE_SHA=y
+
+# === Partition table ===
+# SINGLE_APP_LARGE ger 1.5 MB för applikationen istället för default 1 MB.
+# Vår firmware (ESP-IDF + WiFi + lwIP + mbedTLS + esp-mqtt + vår kod) är
+# ~1.05 MB och sprängde 1 MB-gränsen. 1.5 MB ger headroom även för Fas B
+# när Libsodium läggs till. Vid behov kan vi gå till en custom CSV senare.
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
