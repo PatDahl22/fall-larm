@@ -12,6 +12,10 @@ class Settings:
     mqtt_username: Optional[str]
     mqtt_password: Optional[str]
     db_path: str
+    # Fas B-1: Libsodium secretbox-nyckel (32 bytes som hex-sträng = 64 tecken).
+    # När satt, dekrypteras MQTT-payloads innan JSON-parsing. Ej satt = klartext-läge
+    # (för felsökning eller bakåtkompatibilitet med icke-krypterade publishers).
+    crypto_key_hex: Optional[str]
 
 
 def load_dotenv(path: str) -> None:
@@ -34,6 +38,7 @@ def load_dotenv(path: str) -> None:
 def get_settings() -> Settings:
     username = os.getenv("MQTT_USERNAME") or None
     password = os.getenv("MQTT_PASSWORD") or None
+    crypto_key_hex = os.getenv("FALLARM_CRYPTO_KEY") or None
     return Settings(
         app_name=os.getenv("APP_NAME", "fallarm-fog-hub"),
         mqtt_host=os.getenv("MQTT_HOST", "127.0.0.1"),
@@ -42,4 +47,5 @@ def get_settings() -> Settings:
         mqtt_username=username,
         mqtt_password=password,
         db_path=os.getenv("DB_PATH", "database/fall_larm_demo.db"),
+        crypto_key_hex=crypto_key_hex,
     )

@@ -1,0 +1,23 @@
+#ifndef CRYPTO_CONFIG_H
+#define CRYPTO_CONFIG_H
+
+/*
+ * Delad symmetrisk nyckel för Libsodium secretbox (XChaCha20-Poly1305).
+ *
+ * Format: 64 hex-tecken = 32 bytes (256 bits).
+ *
+ * Generera en ny nyckel med Python:
+ *     python -c "import secrets; print(secrets.token_hex(32))"
+ *
+ * Exakt samma värde måste finnas i fog/config/.env som
+ * FALLARM_CRYPTO_KEY=<samma 64 hex-tecken>.
+ *
+ * Kopiera denna fil till crypto_config.h och fyll i nyckeln. crypto_config.h
+ * är gitignored så den läcker inte i versionkontroll. Att använda samma
+ * nyckel på flera enheter är OK för demo, men i produktion ska varje C6:a
+ * ha unik nyckel — ersätts av per-enhet-certifikat (mTLS) i Fas C.
+ */
+
+#define CRYPTO_KEY_HEX  "0000000000000000000000000000000000000000000000000000000000000000"
+
+#endif

@@ -34,3 +34,5 @@ edge/sdkconfig.esp32-*-1
 edge/sdkconfig.old
 # Edge WiFi-credentials (commit endast wifi_config.h.example)
 edge/src/wifi_config.h
+# Edge crypto-nyckel (commit endast crypto_config.h.example)
+edge/src/crypto_config.h

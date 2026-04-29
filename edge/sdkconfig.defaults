@@ -30,8 +30,14 @@ CONFIG_MBEDTLS_HARDWARE_AES=y
 CONFIG_MBEDTLS_HARDWARE_SHA=y
 
 # === Partition table ===
-# SINGLE_APP_LARGE ger 1.5 MB för applikationen istället för default 1 MB.
-# Vår firmware (ESP-IDF + WiFi + lwIP + mbedTLS + esp-mqtt + vår kod) är
-# ~1.05 MB och sprängde 1 MB-gränsen. 1.5 MB ger headroom även för Fas B
-# när Libsodium läggs till. Vid behov kan vi gå till en custom CSV senare.
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# Vi använder en custom partitions.csv refererad från platformio.ini istället.
+# Anledning: sdkconfig:s SINGLE_APP_LARGE plockades inte upp av ninja-cachen
+# på ett pålitligt sätt. board_build.partitions i platformio.ini bypassar
+# sdkconfig och ser till att rätt partition-tabell ALWAYS genereras.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# === Flash size ===
+# Matchar board_build.flash_size i platformio.ini. Måste sättas både i
+# sdkconfig (för IDF-internas) och platformio.ini (för esptool-anrop).
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y

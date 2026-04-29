@@ -16,6 +16,7 @@
 #include "timesync.h"
 #include "mqtt.h"
 #include "publisher.h"
+#include "crypto.h"
 
 static const char *TAG = "MAIN";
 
@@ -71,6 +72,14 @@ void app_main(void) {
 
     /* 3. Logga vår identitet */
     ESP_LOGI(TAG, "Device: %s", device_id_get());
+
+    /* 3b. Initiera Libsodium-kryptering. Om nyckel saknas/är default
+     *     stoppar vi här — bättre att kraschla synligt än att skicka
+     *     krypterad-med-default-nyckel. */
+    if (crypto_init() != ESP_OK) {
+        ESP_LOGE(TAG, "crypto_init failade — kontrollera crypto_config.h. Stannar.");
+        return;
+    }
 
     /* 4. Sensor- och feedback-tasks */
     xTaskCreate(accelerometer_task, "accel",     8192, NULL, 5, NULL);

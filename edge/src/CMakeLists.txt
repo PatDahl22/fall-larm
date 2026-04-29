@@ -19,6 +19,7 @@ idf_component_register(
         "timesync.c"
         "mqtt.c"
         "publisher.c"
+        "crypto.c"
     INCLUDE_DIRS
         "."
     REQUIRES
@@ -32,4 +33,5 @@ idf_component_register(
         mqtt
         lwip
         freertos
+        libsodium
 )

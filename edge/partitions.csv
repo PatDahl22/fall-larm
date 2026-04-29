@@ -1,0 +1,15 @@
+# Custom partition-tabell för Fall-Larm edge på ESP32-C6.
+#
+# Behövs för att vår firmware (ESP-IDF + WiFi-stack + lwIP + mbedTLS +
+# esp-mqtt + vår kod) är ~1.05 MB, vilket sprängde default SINGLE_APP-mallen
+# på 1 MB. Här ger vi factory-partitionen 2 MB rakt av — mer än nog för Fas A
+# och med headroom för Fas B när Libsodium kommer in.
+#
+# Format: Name, Type, SubType, Offset, Size, Flags
+# Offset 0x8000 är där partition-tabellen själv ligger; första data-partitionen
+# börjar vid 0x9000 enligt ESP-IDF default.
+
+# Name,     Type, SubType,  Offset,   Size,     Flags
+nvs,        data, nvs,      0x9000,   0x6000,
+phy_init,   data, phy,      0xf000,   0x1000,
+factory,    app,  factory,  0x10000,  0x200000,

@@ -1,1 +1,4 @@
 paho-mqtt==2.1.0
+# Fas B-1: Libsodium-binding för Python. Används av mqtt_client.py för
+# att dekryptera payloads från ESP32-C6 (som använder libsodium-secretbox).
+pynacl==1.5.0

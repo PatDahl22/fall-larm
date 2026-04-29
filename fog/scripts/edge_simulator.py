@@ -46,9 +46,7 @@ from typing import Optional
 import paho.mqtt.client as mqtt
 
 
-# ----------------------------------------------------------------------------
 # Konstanter - MÅSTE matcha edge/src/accelerometer.h
-# ----------------------------------------------------------------------------
 ACCEL_FALL_THRESHOLD = 0.8      # under 0.8g => fritt fall
 ACCEL_IMPACT_THRESHOLD = 2.0    # över 2.0g => impact
 ACCEL_STILL_THRESHOLD = 1.2     # under 1.2g => stilla
@@ -76,9 +74,7 @@ class AccelData:
         return math.sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
 
 
-# ----------------------------------------------------------------------------
 # Sensorgenerator - producerar normal rörelse eller fall-sekvens
-# ----------------------------------------------------------------------------
 class AccelerometerSimulator:
     """Genererar realistiska accelerometerdata. Tråd-säker."""
 
@@ -151,9 +147,7 @@ class AccelerometerSimulator:
             self._accept_injects = True
 
 
-# ----------------------------------------------------------------------------
 # Falldetektering - EXAKT samma logik som accelerometer.c
-# ----------------------------------------------------------------------------
 class FallDetector:
     def __init__(self, logger: logging.Logger) -> None:
         self.state = FallState.NONE
@@ -195,9 +189,7 @@ class FallDetector:
         return False
 
 
-# ----------------------------------------------------------------------------
 # MQTT-publisher - bygger payload i det format alarm_service.py förväntar sig
-# ----------------------------------------------------------------------------
 class AlarmPublisher:
     def __init__(
         self,
@@ -213,7 +205,7 @@ class AlarmPublisher:
         self.device_id = device_id
         self.topic = topic
         self.logger = logging.getLogger("AlarmPublisher")
-        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2) # type: ignore
         if username:
             self.client.username_pw_set(username, password)
             self.logger.info("Autentiserar som '%s'", username)
@@ -250,9 +242,7 @@ class AlarmPublisher:
         return True
 
 
-# ----------------------------------------------------------------------------
 # Huvudloop och input-trådar
-# ----------------------------------------------------------------------------
 stop_event = threading.Event()
 
 

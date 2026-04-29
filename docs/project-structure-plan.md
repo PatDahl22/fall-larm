@@ -9,7 +9,7 @@ Hälsolarm"-projektet och går igenom de specifika behoven för både Edge-enhet
 I projektets rotmapp föreslår vi följande struktur för att tydligt separera
 koden för de olika systemdelarna:
 
-```text
+text
 IoT-Fall_Larm-main/
 │
 ├── edge/                  # Kod och konfiguration för Edge-enheten (ESP32 H2)
@@ -35,7 +35,6 @@ IoT-Fall_Larm-main/
 ├── docs/                  # Dokumentation (Arkitektur, API, Datahantering)
 ├── README.md              # Övergripande projektbeskrivning
 └── .gitignore             # Git ignoreringar
-```
 
 ---
 
@@ -72,7 +71,7 @@ Fog Hubben fungerar som det lokala nätverkets hjärna. Den tar emot, säkrar,
 lagrar och vidarebefordrar data. Mjukvaran här kan skrivas i t.ex. **Python**,
 **Node.js** eller **Go**.
 
-### Modulära mjukvarubehov
+### Fog Hubben - Modulära mjukvarubehov
 
 - **MQTT Broker (t.ex. Mosquitto):**
   - Måste konfigureras snabbt via systemd med TLS påslaget för säker

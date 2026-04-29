@@ -11,3 +11,4 @@ sdkconfig.old
 
 # Hemliga config-filer (committera bara .example)
 src/wifi_config.h
+src/crypto_config.h

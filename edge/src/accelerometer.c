@@ -148,11 +148,23 @@ void accelerometer_task(void *pvParameters) {
 
     accelerometer_init();
 
+    /*
+     * Glesa loggningen — sensorn samplas fortfarande var 150:e ms (så fall
+     * detekteras snabbt) men vi loggar X/Y/Z bara var 5:e sekund så Monitor
+     * blir läsbar. Fall-relaterade loggar (Fas 1/2/bekräftat/LARM) loggas
+     * fortfarande direkt eftersom de är sällsynta och viktiga.
+     */
+    int log_counter = 0;
+    const int LOG_EVERY_N_SAMPLES = 33;  /* 33 * 150ms ~= 5s */
+
     while (1) {
         accel_data_t data = accelerometer_read();
 
-        ESP_LOGI(TAG, "X:%.2f Y:%.2f Z:%.2f Total:%.2f",
-                 data.x, data.y, data.z, data.total);
+        if (++log_counter >= LOG_EVERY_N_SAMPLES) {
+            ESP_LOGI(TAG, "X:%.2f Y:%.2f Z:%.2f Total:%.2f",
+                     data.x, data.y, data.z, data.total);
+            log_counter = 0;
+        }
 
         if (accelerometer_detect_fall(data)) {
             ESP_LOGI(TAG, "LARM! Fall detekterat!");

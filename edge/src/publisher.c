@@ -10,6 +10,7 @@
 
 #include "main.h"
 #include "mqtt.h"
+#include "crypto.h"
 
 static const char *TAG = "PUBLISHER";
 
@@ -39,6 +40,8 @@ static int build_payload(const fall_event_t *evt, char *out, size_t out_size) {
 void publisher_task(void *pvParameters) {
     fall_event_t evt;
     char payload[512];
+    /* Krypterad buffer: plaintext + 24 byte nonce + 16 byte MAC */
+    unsigned char encrypted[512 + CRYPTO_OVERHEAD];
 
     ESP_LOGI(TAG, "Publisher-task igång — väntar på fall-events");
 
@@ -51,7 +54,7 @@ void publisher_task(void *pvParameters) {
         ESP_LOGI(TAG, "Plockade event: device=%s ts=%s", evt.device_id, evt.ts);
 
         /* Vänta upp till 10 s på MQTT-anslutning. I Fas A kastar vi
-         * eventet om brokern fortfarande är nere. Fas B buffrar i NVS. */
+         * eventet om brokern fortfarande är nere. Fas B-2 buffrar i NVS. */
         EventBits_t bits = xEventGroupWaitBits(
             system_events, MQTT_CONNECTED_BIT,
             pdFALSE, pdTRUE, pdMS_TO_TICKS(10000)
@@ -59,7 +62,7 @@ void publisher_task(void *pvParameters) {
 
         if (!(bits & MQTT_CONNECTED_BIT)) {
             ESP_LOGW(TAG, "MQTT inte ansluten efter 10s — TAPPAR larm "
-                          "(implementeras med buffer i Fas B)");
+                          "(implementeras med buffer i Fas B-2)");
             continue;
         }
 
@@ -69,7 +72,17 @@ void publisher_task(void *pvParameters) {
             continue;
         }
 
-        ESP_LOGI(TAG, "Publicerar: %s", payload);
-        mqtt_publish_event(payload, (size_t)n);
+        /* Fas B-1: kryptera payload med Libsodium secretbox INNAN publicering.
+         * Wire-format som fog förväntar sig: [24 byte nonce][ciphertext+MAC]. */
+        size_t enc_len = 0;
+        if (crypto_encrypt((const unsigned char *)payload, (size_t)n,
+                           encrypted, &enc_len) != 0) {
+            ESP_LOGE(TAG, "Kryptering failade — hoppar event");
+            continue;
+        }
+
+        ESP_LOGI(TAG, "Publicerar krypterat (%d bytes plain → %d bytes cipher): %s",
+                 n, (int)enc_len, payload);
+        mqtt_publish_event((const char *)encrypted, enc_len);
     }
 }

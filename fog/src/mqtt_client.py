@@ -4,6 +4,17 @@ from typing import Callable, Optional
 
 import paho.mqtt.client as mqtt
 
+# Fas B-1: Libsodium-dekryptering. pynacl är Pythons binding mot libsodium.
+# Importeras lazy så att fog-servicen kan starta även om paketet saknas
+# (med en tydlig logg, så vi inte tappar bakåtkompatibilitet med icke-
+# krypterade publishers under övergångsperiod).
+try:
+    from nacl.secret import SecretBox # type: ignore
+    from nacl.exceptions import CryptoError # type: ignore
+    _NACL_AVAILABLE = True
+except ImportError:
+    _NACL_AVAILABLE = False
+
 
 class MqttAlarmClient:
     def __init__(
@@ -14,6 +25,7 @@ class MqttAlarmClient:
         on_payload: Callable[[dict], None],
         username: Optional[str] = None,
         password: Optional[str] = None,
+        crypto_key_hex: Optional[str] = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -22,7 +34,44 @@ class MqttAlarmClient:
         self.username = username
         self.logger = logging.getLogger(self.__class__.__name__)
 
-        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        # Fas B-1: sätt upp dekryptering om en nyckel finns konfigurerad.
+        # Wire-format från edge: [24-byte nonce][ciphertext + 16-byte MAC].
+        # SecretBox.decrypt(payload) extraherar nonce själv från första 24 bytes.
+        self._secret_box: Optional[SecretBox] = None
+        if crypto_key_hex:
+            if not _NACL_AVAILABLE:
+                self.logger.error(
+                    "FALLARM_CRYPTO_KEY satt men pynacl saknas — installera "
+                    "med: pip install pynacl"
+                )
+            else:
+                try:
+                    key = bytes.fromhex(crypto_key_hex)
+                except ValueError:
+                    self.logger.error(
+                        "FALLARM_CRYPTO_KEY är inte giltig hex — "
+                        "kryptering inaktiverad"
+                    )
+                    key = None
+                if key is not None:
+                    if len(key) != SecretBox.KEY_SIZE:
+                        self.logger.error(
+                            "FALLARM_CRYPTO_KEY har fel längd: %d bytes "
+                            "(förväntat %d)", len(key), SecretBox.KEY_SIZE
+                        )
+                    else:
+                        self._secret_box = SecretBox(key)
+                        self.logger.info(
+                            "Libsodium-dekryptering aktiverad (nyckellängd %d bytes)",
+                            len(key),
+                        )
+        else:
+            self.logger.warning(
+                "FALLARM_CRYPTO_KEY ej satt — accepterar OKRYPTERAD payload "
+                "(OK för felsökning, ej för produktion)"
+            )
+
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2) # type: ignore
         if username:
             self.client.username_pw_set(username, password)
             self.logger.info("MQTT-klient konfigurerad med användare '%s'", username)
@@ -58,9 +107,51 @@ class MqttAlarmClient:
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties) -> None:
         self.logger.info("MQTT frånkopplad, reason_code=%s", reason_code)
 
-    def _on_message(self, client, userdata, msg) -> None:
-        raw = msg.payload.decode("utf-8")
-        self.logger.info("Meddelande mottaget på %s: %s", msg.topic, raw)
+    def _decrypt_payload(self, raw: bytes) -> Optional[bytes]:
+        """
+        Försöker dekryptera. Returnerar plaintext-bytes eller None vid fel.
 
-        payload = json.loads(raw)
+        Strategi:
+        - Om SecretBox är konfigurerad: kräv lyckad dekryptering. Misslyckas
+          (fel nyckel, manipulerad payload, gammalt klartext-meddelande) →
+          logga + släng. Det är säkrare än att tyst falla tillbaka till
+          klartext, för att förhindra "downgrade attacks".
+        - Om SecretBox INTE är konfigurerad: returnera raw oförändrat (för
+          felsökning eller bakåtkompatibilitet under utveckling).
+        """
+        if self._secret_box is None:
+            return raw
+
+        try:
+            return self._secret_box.decrypt(raw)
+        except CryptoError as exc:
+            self.logger.error(
+                "Dekryptering misslyckades (%s). "
+                "Möjliga orsaker: fel nyckel, manipulerad payload, "
+                "eller okrypterad publisher. Släpper meddelandet.",
+                exc,
+            )
+            return None
+
+    def _on_message(self, client, userdata, msg) -> None:
+        plaintext = self._decrypt_payload(msg.payload)
+        if plaintext is None:
+            return
+
+        try:
+            text = plaintext.decode("utf-8")
+        except UnicodeDecodeError:
+            self.logger.error(
+                "Payload är inte giltig UTF-8 efter dekryptering — släpper"
+            )
+            return
+
+        self.logger.info("Meddelande mottaget på %s: %s", msg.topic, text)
+
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as exc:
+            self.logger.error("JSON-parsning failade: %s — släpper", exc)
+            return
+
         self.on_payload(payload)

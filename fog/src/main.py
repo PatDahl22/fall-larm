@@ -51,6 +51,7 @@ def main() -> int:
         on_payload=alarm_service.handle_payload,
         username=settings.mqtt_username,
         password=settings.mqtt_password,
+        crypto_key_hex=settings.crypto_key_hex,
     )
 
     signal.signal(signal.SIGINT, handle_shutdown)
