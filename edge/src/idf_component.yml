@@ -1,0 +1,18 @@
+# ESP-IDF Component Manager manifest.
+#
+# I ESP-IDF 5.x flyttades libsodium ut ur kärnan till idf-extra-components-
+# repot. Component Manager hämtar den från Espressifs registry baserat på
+# den här filen — placeras i samma katalog som komponentens CMakeLists.txt.
+#
+# Att registrera "libsodium" i REQUIRES (i CMakeLists.txt) räcker inte
+# längre på sig själv; manifest-filen krävs först så att Component Manager
+# vet var den ska hämtas.
+#
+# Vid första pio run laddas paketet ner till .pio/build/.../managed_components/
+# och blir tillgängligt för #include <sodium.h>.
+
+dependencies:
+  # Espressifs officiella libsodium-port. Versionen ^1.0.20 betyder
+  # "vilken som helst 1.0.x där x >= 20", så patch-uppdateringar plockas
+  # upp automatiskt utan att vi behöver röra filen.
+  espressif/libsodium: "^1.0.20"
