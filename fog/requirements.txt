@@ -6,4 +6,4 @@ pynacl==1.5.0
 # Kräver systembibliotek: sudo apt install libsqlcipher-dev
 # Mjukt beroende: fog-hubben faller tillbaka till okrypterat sqlite3 om
 # biblioteket saknas (men loggar en tydlig varning).
-sqlcipher3==0.5.3
+sqlcipher3>=0.5.3

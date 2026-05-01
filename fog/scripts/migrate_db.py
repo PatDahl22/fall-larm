@@ -77,8 +77,16 @@ def migrate(source: Path, key: str) -> Path:
     new_conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
 
     # ── Steg 3: Kopiera schema ────────────────────────────────────────────────
+    # Filtrera bort SQLites interna tabeller (sqlite_sequence, sqlite_stat*).
+    # Dessa skapas automatiskt av SQLite och kraschar om man försöker
+    # skapa dem manuellt ("object name reserved for internal use").
     schema_rows = old_conn.execute(
-        "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rootpage"
+        """
+        SELECT sql FROM sqlite_master
+        WHERE sql IS NOT NULL
+          AND name NOT LIKE 'sqlite_%'
+        ORDER BY rootpage
+        """
     ).fetchall()
     for row in schema_rows:
         new_conn.execute(row[0])
@@ -87,7 +95,7 @@ def migrate(source: Path, key: str) -> Path:
     tables = [
         r[0]
         for r in old_conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
     ]
     total_rows = 0
