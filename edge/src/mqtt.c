@@ -5,6 +5,7 @@
 
 #include "main.h"
 #include "mqtt_config.h"
+#include "publisher.h"   /* publisher_task_handle — för xTaskNotifyGive vid reconnect */
 
 static const char *TAG = "MQTT";
 static esp_mqtt_client_handle_t client = NULL;
@@ -22,6 +23,11 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         case MQTT_EVENT_CONNECTED:
             ESP_LOGI(TAG, "Ansluten till broker som '%s'", MQTT_USERNAME);
             xEventGroupSetBits(system_events, MQTT_CONNECTED_BIT);
+            /* Fas B-2: vakna publisher_task omedelbart så NVS-flush
+             * startar utan att vänta på 500 ms poll-timeout. */
+            if (publisher_task_handle != NULL) {
+                xTaskNotifyGive(publisher_task_handle);
+            }
             break;
 
         case MQTT_EVENT_DISCONNECTED:
