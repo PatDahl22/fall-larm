@@ -2,3 +2,8 @@ paho-mqtt==2.1.0
 # Fas B-1: Libsodium-binding för Python. Används av mqtt_client.py för
 # att dekryptera payloads från ESP32-C6 (som använder libsodium-secretbox).
 pynacl==1.5.0
+# Fas B-3: SQLCipher-binding för Python — krypterar databasen med AES-256-CBC.
+# Kräver systembibliotek: sudo apt install libsqlcipher-dev
+# Mjukt beroende: fog-hubben faller tillbaka till okrypterat sqlite3 om
+# biblioteket saknas (men loggar en tydlig varning).
+sqlcipher3==0.5.3
