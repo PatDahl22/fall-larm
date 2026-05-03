@@ -62,6 +62,10 @@ def main() -> int:
         username=settings.mqtt_username,
         password=settings.mqtt_password,
         crypto_key_hex=settings.crypto_key_hex,
+        # Fas C-1/C-3: TLS / mTLS
+        tls_cafile=settings.mqtt_tls_cafile,
+        tls_certfile=settings.mqtt_tls_certfile,
+        tls_keyfile=settings.mqtt_tls_keyfile,
     )
 
     signal.signal(signal.SIGINT, handle_shutdown)

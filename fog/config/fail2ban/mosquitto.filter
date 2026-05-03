@@ -1,0 +1,40 @@
+# Fall-Larm — Fas C-2: fail2ban filter för Mosquitto auth-failures
+#
+# Plats på Pi:n: /etc/fail2ban/filter.d/mosquitto.conf
+# Installeras av: fog/scripts/setup_fail2ban.sh
+#
+# Fångar rader i Mosquitto-loggen som indikerar misslyckade autentiseringsförsök.
+# Mosquitto loggar auth-failures med olika formuleringar beroende på version;
+# detta filter täcker de vanligaste varianterna.
+#
+# Testa filtret mot en loggfil:
+#   fail2ban-regex /var/log/mosquitto/mosquitto.log \
+#     /etc/fail2ban/filter.d/mosquitto.conf
+
+[INCLUDES]
+before = common.conf
+
+[Definition]
+# Mosquitto >= 1.6 (MQTT v3.1.1 + v5) producerar varianter av:
+#   Client <clientid> from <IP> rejected due to incorrect credentials.
+#   Client <clientid> disconnected due to error: not authorised (5).
+#   Socket error on client <clientid>, disconnecting.
+#
+# <HOST> är fail2bans magiska platshållare som matchar IPv4 och IPv6.
+# Vi kräver att IP-adressen föregår felmeldandet i loggraden.
+
+failregex = ^%(__prefix_line)s.*New connection from <HOST> on port \d+\.$
+            ^%(__prefix_line)s.*Client .* from <HOST> rejected due to (incorrect credentials|not authorised)\.?$
+            ^%(__prefix_line)s.*\(<HOST>\) Bad username or password.*$
+            ^%(__prefix_line)s.*\(<HOST>\).* Connection Refused: not authorised.*$
+
+ignoreregex =
+
+# Notering om Mosquitto-loggformat:
+# Standard-loggrader ser ut som:
+#   1682850000: New connection from 10.0.0.5 on port 8883.
+#   1682850001: Client <clientid> from 10.0.0.5 rejected due to incorrect credentials.
+# Tidsstämpeln är i Unix-sekunder; prefixet matchas av %(__prefix_line)s ovan.
+#
+# För att se live-logg: sudo journalctl -u mosquitto -f
+# eller: sudo tail -f /var/log/mosquitto/mosquitto.log

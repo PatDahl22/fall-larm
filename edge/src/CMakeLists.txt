@@ -22,6 +22,15 @@ idf_component_register(
         "crypto.c"
     INCLUDE_DIRS
         "."
+    # Fas C-1: Bädda in CA-certifikatet som en C-array i firmware-imagen.
+    # ca.crt kopieras hit från fog/config/certs/ca.crt efter gen_certs.sh.
+    # ESP-IDF exponerar filen som: _binary_ca_crt_start / _binary_ca_crt_end
+    #
+    # Fas C-3: Lägg till client.crt och client.key nedan för mTLS:
+    #   "client.crt"
+    #   "client.key"
+    EMBED_FILES
+        "ca.crt"
     REQUIRES
         nvs_flash
         esp_wifi
@@ -34,4 +43,5 @@ idf_component_register(
         lwip
         freertos
         libsodium
+        esp-tls
 )

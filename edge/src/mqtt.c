@@ -21,7 +21,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
     switch ((esp_mqtt_event_id_t)event_id) {
         case MQTT_EVENT_CONNECTED:
-            ESP_LOGI(TAG, "Ansluten till broker som '%s'", MQTT_USERNAME);
+            ESP_LOGI(TAG, "Ansluten till broker via TLS som '%s'", MQTT_USERNAME);
             xEventGroupSetBits(system_events, MQTT_CONNECTED_BIT);
             /* Fas B-2: vakna publisher_task omedelbart så NVS-flush
              * startar utan att vänta på 500 ms poll-timeout. */
@@ -45,6 +45,11 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
             if (event->error_handle->connect_return_code == MQTT_CONNECTION_REFUSE_NOT_AUTHORIZED) {
                 ESP_LOGE(TAG, "  -> credentials avvisade. Kontrollera mqtt_config.h");
             }
+            if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
+                /* TLS-handshake-fel loggas via esp-tls, men vi ger ett extra tips */
+                ESP_LOGE(TAG, "  -> TCP/TLS-fel. Kontrollera att ca.crt matchar brokerns certifikat "
+                              "och att MQTT_BROKER_URI pekar på rätt IP och port 8883");
+            }
             break;
 
         default:
@@ -53,12 +58,42 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
 }
 
 esp_err_t mqtt_start(void) {
+    /*
+     * Fas C-1: TLS — broker.verification.certificate pekar på vår inbäddade
+     * CA-cert (se mqtt_config.h och CMakeLists.txt EMBED_FILES).
+     * esp-mqtt + mbedTLS verifierar att broker-certifikatet är signerat av CA
+     * och att CN/SAN matchar IP-adressen i MQTT_BROKER_URI.
+     *
+     * Fas C-3: mTLS — lägg till credentials.authentication.certificate och
+     * credentials.authentication.key med inbäddade klientcert/nyckel.
+     */
     esp_mqtt_client_config_t cfg = {
-        .broker.address.uri = MQTT_BROKER_URI,
-        .credentials.username = MQTT_USERNAME,
-        .credentials.authentication.password = MQTT_PASSWORD,
-        .credentials.client_id = NULL,                 /* esp-mqtt genererar */
-        .session.keepalive    = 30,
+        .broker = {
+            .address.uri         = MQTT_BROKER_URI,
+            .verification = {
+                /* Inbäddad CA-cert — storlek = end - start (utan null-terminering
+                 * är det bytes, men esp-mqtt accepterar PEM inkl. null) */
+                .certificate     = (const char *)ca_crt_start,
+                .certificate_len = ca_crt_end - ca_crt_start,
+            },
+        },
+        .credentials = {
+            .username                    = MQTT_USERNAME,
+            .authentication.password     = MQTT_PASSWORD,
+            .client_id                   = NULL,  /* esp-mqtt genererar */
+            /*
+             * Fas C-3: avkommentera och fyll i när mTLS är klar:
+             *
+             * .authentication = {
+             *     .password    = NULL,           // certifikat ersätter lösenord
+             *     .certificate = (const char *)client_crt_start,
+             *     .certificate_len = client_crt_end - client_crt_start,
+             *     .key         = (const char *)client_key_start,
+             *     .key_len     = client_key_end - client_key_start,
+             * },
+             */
+        },
+        .session.keepalive            = 30,
         .network.reconnect_timeout_ms = 5000,
     };
 
@@ -76,7 +111,7 @@ esp_err_t mqtt_start(void) {
         return err;
     }
 
-    ESP_LOGI(TAG, "MQTT-klient startad mot %s, topic '%s'",
+    ESP_LOGI(TAG, "MQTT-klient startad mot %s (TLS), topic '%s'",
              MQTT_BROKER_URI, MQTT_TOPIC_EVENTS);
     return ESP_OK;
 }

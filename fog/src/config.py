@@ -24,6 +24,14 @@ class Settings:
     backup_dir: str
     # Fas B-3: Antal dagar larm bevaras (GDPR art. 9 — standard 90 dagar).
     retention_days: int
+    # Fas C-1: TLS — sökväg till CA-certifikat för att verifiera broker-certifikatet.
+    # Sätt MQTT_TLS_CAFILE till fog/config/certs/ca.crt (eller absolut sökväg).
+    # Lämnas None → TLS inaktiverat (klartext port 1883, bakåtkompatibelt).
+    mqtt_tls_cafile: Optional[str]
+    # Fas C-3: mTLS — klientcertifikat och nyckel för fog-hubben.
+    # Båda måste sättas för att mTLS ska aktiveras.
+    mqtt_tls_certfile: Optional[str]
+    mqtt_tls_keyfile: Optional[str]
 
 
 def load_dotenv(path: str) -> None:
@@ -48,6 +56,9 @@ def get_settings() -> Settings:
     password = os.getenv("MQTT_PASSWORD") or None
     crypto_key_hex = os.getenv("FALLARM_CRYPTO_KEY") or None
     db_cipher_key = os.getenv("FALLARM_DB_KEY") or None
+    mqtt_tls_cafile = os.getenv("MQTT_TLS_CAFILE") or None
+    mqtt_tls_certfile = os.getenv("MQTT_TLS_CERTFILE") or None
+    mqtt_tls_keyfile = os.getenv("MQTT_TLS_KEYFILE") or None
     return Settings(
         app_name=os.getenv("APP_NAME", "fallarm-fog-hub"),
         mqtt_host=os.getenv("MQTT_HOST", "127.0.0.1"),
@@ -60,4 +71,7 @@ def get_settings() -> Settings:
         db_cipher_key=db_cipher_key,
         backup_dir=os.getenv("BACKUP_DIR", "database/backups"),
         retention_days=int(os.getenv("RETENTION_DAYS", "90")),
+        mqtt_tls_cafile=mqtt_tls_cafile,
+        mqtt_tls_certfile=mqtt_tls_certfile,
+        mqtt_tls_keyfile=mqtt_tls_keyfile,
     )

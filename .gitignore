@@ -36,3 +36,18 @@ edge/sdkconfig.old
 edge/src/wifi_config.h
 # Edge crypto-nyckel (commit endast crypto_config.h.example)
 edge/src/crypto_config.h
+# Fas C: inbäddade certifikat i edge/src/ (kopieras dit från fog/config/certs/)
+edge/src/ca.crt
+edge/src/client.crt
+edge/src/client.key
+
+# Fas C: TLS-certifikat och nycklar (privata nycklar är HEMLIGA)
+fog/config/certs/ca.key
+fog/config/certs/server.key
+fog/config/certs/devices/*/client.key
+# CA-certifikat och server-cert är inte hemliga men gitignoras ändå för enkelhet;
+# de regenereras med gen_certs.sh. Ta bort raderna nedan om du vill versionshantera dem.
+fog/config/certs/ca.crt
+fog/config/certs/server.crt
+fog/config/certs/ca.srl
+fog/config/certs/devices/

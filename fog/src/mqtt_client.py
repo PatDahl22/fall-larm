@@ -26,6 +26,13 @@ class MqttAlarmClient:
         username: Optional[str] = None,
         password: Optional[str] = None,
         crypto_key_hex: Optional[str] = None,
+        # Fas C-1: TLS — sökväg till CA-certifikat.
+        # Lämnas None → TLS inaktiverat (klartext, bakåtkompatibelt).
+        tls_cafile: Optional[str] = None,
+        # Fas C-3: mTLS — klientcertifikat och nyckel.
+        # Båda måste sättas för att mTLS ska aktiveras.
+        tls_certfile: Optional[str] = None,
+        tls_keyfile: Optional[str] = None,
     ) -> None:
         self.host = host
         self.port = port
@@ -78,6 +85,29 @@ class MqttAlarmClient:
         else:
             self.logger.warning(
                 "MQTT-klient körs ANONYMT - sätt MQTT_USERNAME/MQTT_PASSWORD för auth"
+            )
+
+        # Fas C-1: TLS — aktiveras om cafile är satt.
+        # Fas C-3: mTLS — aktiveras om certfile+keyfile också är satta.
+        if tls_cafile:
+            import ssl as _ssl
+            self.client.tls_set(
+                ca_certs=tls_cafile,
+                certfile=tls_certfile,   # None → server-TLS utan klientcert
+                keyfile=tls_keyfile,     # None → server-TLS utan klientcert
+                tls_version=_ssl.PROTOCOL_TLS_CLIENT,
+            )
+            if tls_certfile and tls_keyfile:
+                self.logger.info(
+                    "mTLS aktiverad (CA=%s, cert=%s)", tls_cafile, tls_certfile
+                )
+            else:
+                self.logger.info("TLS aktiverad (CA=%s, enbart server-verifiering)", tls_cafile)
+        else:
+            self.logger.warning(
+                "MQTT_TLS_CAFILE ej satt — ansluter OKRYPTERAT på port %d "
+                "(OK för felsökning, ej för produktion)",
+                port,
             )
 
         self.client.on_connect = self._on_connect
