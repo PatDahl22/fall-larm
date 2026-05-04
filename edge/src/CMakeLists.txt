@@ -18,6 +18,7 @@ idf_component_register(
         "wifi.c"
         "timesync.c"
         "mqtt.c"
+        "nvs_buffer.c"
         "publisher.c"
         "crypto.c"
     INCLUDE_DIRS
@@ -29,8 +30,6 @@ idf_component_register(
     # Fas C-3: Lägg till client.crt och client.key nedan för mTLS:
     #   "client.crt"
     #   "client.key"
-    EMBED_FILES
-        "ca.crt"
     REQUIRES
         nvs_flash
         esp_wifi
