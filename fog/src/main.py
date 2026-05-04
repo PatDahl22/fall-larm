@@ -7,6 +7,7 @@ from threading import Event
 
 from src.alarm_service import AlarmService
 from src.config import get_settings
+from src.crypto import FallarmCrypto
 from src.database import AlarmDatabase
 from src.mqtt_client import MqttAlarmClient
 
@@ -35,14 +36,29 @@ def main() -> int:
     logger.info("Startar %s", settings.app_name)
     logger.info("PID: %s", os.getpid())
 
+    # Kryptering — aktiveras via CRYPTO_ENABLED=true i miljön
+    crypto = None
+    if settings.crypto_enabled:
+        crypto = FallarmCrypto(settings.crypto_key_hex)
+        logger.info("Libsodium-dekryptering aktiverad")
+    else:
+        logger.warning(
+            "CRYPTO_ENABLED är inte satt — fog-hub förväntar sig okrypterad JSON. "
+            "Sätt CRYPTO_ENABLED=true och CRYPTO_KEY_HEX för produktion."
+        )
+
     db = AlarmDatabase(settings.db_path)
-    alarm_service = AlarmService(db)
+    alarm_service = AlarmService(db, allowed_device_ids=settings.allowed_device_ids)
 
     client = MqttAlarmClient(
         host=settings.mqtt_host,
         port=settings.mqtt_port,
         topic=settings.mqtt_topic,
         on_payload=alarm_service.handle_payload,
+        username=settings.mqtt_username,
+        password=settings.mqtt_password,
+        tls_ca_path=settings.mqtt_tls_ca,
+        crypto=crypto,
     )
 
     signal.signal(signal.SIGINT, handle_shutdown)

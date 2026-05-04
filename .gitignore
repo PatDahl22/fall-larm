@@ -5,12 +5,15 @@ __pycache__/
 *.pyd
 .venv/
 
-# Env
+# Env — känsliga filer ska ALDRIG committeras
 .env
+fog/config/.env
+fog/config/.env.sim
 
 # Database
 *.db
 *.sqlite3
+database/backups/
 
 # Logs
 *.log

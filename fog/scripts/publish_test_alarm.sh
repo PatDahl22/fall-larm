@@ -1,7 +1,13 @@
 #!/bin/bash
 set -e
 
+cd "$(dirname "$0")/.."
+
 TOPIC="fallarm/events"
+HOST="${MQTT_HOST:-127.0.0.1}"
+PORT="${MQTT_PORT:-1883}"
+USERNAME="${MQTT_USERNAME:-edge-device}"
+PASSWORD="${MQTT_PASSWORD:-sensor-fallarm-2026}"
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 PAYLOAD=$(cat <<EOF
@@ -9,8 +15,11 @@ PAYLOAD=$(cat <<EOF
 EOF
 )
 
-echo "Publicerar testlarm till $TOPIC"
+echo "Publicerar testlarm till $TOPIC ($HOST:$PORT)"
 echo "$PAYLOAD"
 
-mosquitto_pub -h 127.0.0.1 -p 1883 -t "$TOPIC" -m "$PAYLOAD"
+mosquitto_pub -h "$HOST" -p "$PORT" \
+    -u "$USERNAME" -P "$PASSWORD" \
+    -t "$TOPIC" -m "$PAYLOAD"
+
 echo "Klart"
