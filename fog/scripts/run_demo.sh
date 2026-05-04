@@ -25,7 +25,7 @@ echo "---"
 echo "MQTT   : $MQTT_HOST:$MQTT_PORT  topic=$MQTT_TOPIC"
 echo "AUTH   : ${MQTT_USERNAME:-(ingen)}"
 echo "DB     : $DB_PATH"
-echo "CRYPTO : ${FALLARM_CRYPTO_KEY:+true}${FALLARM_CRYPTO_KEY:-false}"
+echo "CRYPTO : $([ -n "${FALLARM_CRYPTO_KEY}" ] && echo true || echo false)"
 echo "---"
 
 source .venv/bin/activate
