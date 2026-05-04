@@ -1,13 +1,13 @@
-## Systemarkitektur
+# Systemarkitektur
 
-### Översikt
+## Översikt
+
 Systemet består av en edge-device (armband),
 en lokal gateway och molntjänster.
 
+### C4 - Context
 
-### C4 - Context 
-
-![C4Level1](screenshots/C4Level1.png) 
+![C4Level1](screenshots/C4Level1.png)
 
 ![C4Level2](screenshots/C4Level2.png)
 
@@ -23,5 +23,4 @@ en lokal gateway och molntjänster.
 
 ### Kopplingsdiagram
 
-![Kopplingsdiagram](screenshots/Kopplingsdiagram.png) 
-
+![Kopplingsdiagram](screenshots/Kopplingsdiagram.png)

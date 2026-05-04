@@ -1,0 +1,14 @@
+{
+	"folders": [
+		{
+			"path": "../../.."
+		},
+		{
+			"name": "edge",
+			"path": "../../../edge"
+		}
+	],
+	"settings": {
+		"git.ignoreLimitWarning": true
+	}
+}

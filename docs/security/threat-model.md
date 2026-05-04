@@ -4,11 +4,10 @@ Kartlägga vilka hot som finns mot IoT Fall-Larm-systemet och identifiera vilka 
 # Tillgångar
 - WiFi-uppgifter
 - API-nycklar
-- sensordata
-- larmhändelser
-- lokalt lagrad data
-- konfigurationsfiler
-- loggar och systemstatus
+- sensordata och larmhändelser
+- lokal SQLite-databas
+- konfigurationsfiler och systemfunktioner
+- fog-hubbens åtkomstkontroll
 
 # Angripare
 - person med fysisk tillgång till edge-enheten

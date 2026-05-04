@@ -22,6 +22,14 @@ Användning:
     # Anslut till en annan broker
     python edge_simulator.py --host 192.168.1.50 --port 1883
 
+    # TLS (Fas C-1) — anslut på port 8883 med CA-verifiering
+    python edge_simulator.py --port 8883 --tls-cafile fog/config/certs/ca.crt
+
+    # mTLS (Fas C-3) — klientcertifikat för per-enhet-identitet
+    python edge_simulator.py --port 8883 --tls-cafile fog/config/certs/ca.crt \
+        --tls-certfile fog/config/certs/devices/esp32-sim.crt \
+        --tls-keyfile  fog/config/certs/devices/esp32-sim.key
+
     # Ändra device-ID eller hur ofta auto-läget triggar
     python edge_simulator.py --mode auto --device-id armband-01 --auto-min 5 --auto-max 15
 """
@@ -32,6 +40,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import random
 import signal
 import sys
@@ -45,9 +54,7 @@ from typing import Optional
 import paho.mqtt.client as mqtt
 
 
-# ----------------------------------------------------------------------------
 # Konstanter - MÅSTE matcha edge/src/accelerometer.h
-# ----------------------------------------------------------------------------
 ACCEL_FALL_THRESHOLD = 0.8      # under 0.8g => fritt fall
 ACCEL_IMPACT_THRESHOLD = 2.0    # över 2.0g => impact
 ACCEL_STILL_THRESHOLD = 1.2     # under 1.2g => stilla
@@ -75,9 +82,7 @@ class AccelData:
         return math.sqrt(self.x * self.x + self.y * self.y + self.z * self.z)
 
 
-# ----------------------------------------------------------------------------
 # Sensorgenerator - producerar normal rörelse eller fall-sekvens
-# ----------------------------------------------------------------------------
 class AccelerometerSimulator:
     """Genererar realistiska accelerometerdata. Tråd-säker."""
 
@@ -150,9 +155,7 @@ class AccelerometerSimulator:
             self._accept_injects = True
 
 
-# ----------------------------------------------------------------------------
 # Falldetektering - EXAKT samma logik som accelerometer.c
-# ----------------------------------------------------------------------------
 class FallDetector:
     def __init__(self, logger: logging.Logger) -> None:
         self.state = FallState.NONE
@@ -194,17 +197,49 @@ class FallDetector:
         return False
 
 
-# ----------------------------------------------------------------------------
 # MQTT-publisher - bygger payload i det format alarm_service.py förväntar sig
-# ----------------------------------------------------------------------------
 class AlarmPublisher:
-    def __init__(self, host: str, port: int, device_id: str, topic: str = MQTT_TOPIC) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        device_id: str,
+        topic: str = MQTT_TOPIC,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
+        # Fas C-1: TLS
+        tls_cafile: Optional[str] = None,
+        # Fas C-3: mTLS
+        tls_certfile: Optional[str] = None,
+        tls_keyfile: Optional[str] = None,
+    ) -> None:
         self.host = host
         self.port = port
         self.device_id = device_id
         self.topic = topic
         self.logger = logging.getLogger("AlarmPublisher")
-        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2) # type: ignore
+        if username:
+            self.client.username_pw_set(username, password)
+            self.logger.info("Autentiserar som '%s'", username)
+        else:
+            self.logger.warning("Ansluter ANONYMT (ingen --username angiven)")
+
+        # Fas C-1/C-3: TLS / mTLS
+        if tls_cafile:
+            import ssl as _ssl
+            self.client.tls_set(
+                ca_certs=tls_cafile,
+                certfile=tls_certfile,
+                keyfile=tls_keyfile,
+                tls_version=_ssl.PROTOCOL_TLS_CLIENT,
+            )
+            if tls_certfile and tls_keyfile:
+                self.logger.info("mTLS aktiverad (CA=%s, cert=%s)", tls_cafile, tls_certfile)
+            else:
+                self.logger.info("TLS aktiverad (CA=%s)", tls_cafile)
+        else:
+            self.logger.warning("Ansluter OKRYPTERAT (ingen --tls-cafile angiven)")
 
     def connect(self) -> None:
         self.logger.info("Ansluter till MQTT-broker %s:%s", self.host, self.port)
@@ -236,9 +271,7 @@ class AlarmPublisher:
         return True
 
 
-# ----------------------------------------------------------------------------
 # Huvudloop och input-trådar
-# ----------------------------------------------------------------------------
 stop_event = threading.Event()
 
 
@@ -301,7 +334,32 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--auto-min", type=int, default=10, help="Minsta antal sek mellan auto-fall")
     parser.add_argument("--auto-max", type=int, default=30, help="Största antal sek mellan auto-fall")
     parser.add_argument("--verbose", action="store_true", help="Logga varje accelerometersample")
-    return parser.parse_args()
+    parser.add_argument("--username", default=None,
+                        help="MQTT-användarnamn (alt. sätt via MQTT_USERNAME)")
+    parser.add_argument("--password", default=None,
+                        help="MQTT-lösenord (alt. sätt via MQTT_PASSWORD)")
+    # Fas C-1/C-3: TLS
+    parser.add_argument("--tls-cafile", default=None,
+                        help="Sökväg till CA-certifikat för TLS-verifiering av brokern "
+                             "(alt. sätt via MQTT_TLS_CAFILE)")
+    parser.add_argument("--tls-certfile", default=None,
+                        help="Klientcertifikat för mTLS (alt. sätt via MQTT_TLS_CERTFILE)")
+    parser.add_argument("--tls-keyfile", default=None,
+                        help="Klientnyckel för mTLS (alt. sätt via MQTT_TLS_KEYFILE)")
+    args = parser.parse_args()
+
+    # Fall tillbaka på miljövariabler om flagga inte gavs
+    if args.username is None:
+        args.username = os.getenv("MQTT_USERNAME") or None
+    if args.password is None:
+        args.password = os.getenv("MQTT_PASSWORD") or None
+    if args.tls_cafile is None:
+        args.tls_cafile = os.getenv("MQTT_TLS_CAFILE") or None
+    if args.tls_certfile is None:
+        args.tls_certfile = os.getenv("MQTT_TLS_CERTFILE") or None
+    if args.tls_keyfile is None:
+        args.tls_keyfile = os.getenv("MQTT_TLS_KEYFILE") or None
+    return args
 
 
 def main() -> int:
@@ -316,7 +374,13 @@ def main() -> int:
 
     sim = AccelerometerSimulator()
     detector = FallDetector(logging.getLogger("FallDetector"))
-    publisher = AlarmPublisher(args.host, args.port, args.device_id, args.topic)
+    publisher = AlarmPublisher(
+        args.host, args.port, args.device_id, args.topic,
+        username=args.username, password=args.password,
+        tls_cafile=args.tls_cafile,
+        tls_certfile=args.tls_certfile,
+        tls_keyfile=args.tls_keyfile,
+    )
 
     try:
         publisher.connect()

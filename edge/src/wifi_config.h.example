@@ -1,0 +1,21 @@
+#ifndef WIFI_CONFIG_H
+#define WIFI_CONFIG_H
+
+/*
+ * Kopiera den här filen till wifi_config.h och fyll i ditt WiFi-nätverk.
+ *
+ *     cp wifi_config.h.example wifi_config.h
+ *
+ * wifi_config.h är gitignored så credentials hamnar inte i versionskontroll.
+ * Behöver du flasha mot ett nytt nätverk: uppdatera wifi_config.h och flasha om.
+ *
+ * För produktion: byt till NVS-baserad provisioning (se Fas C-roadmap).
+ */
+
+#define WIFI_SSID       "your-network-name"
+#define WIFI_PASSWORD   "your-network-password"
+
+/* Max antal försök att ansluta innan vi loggar fail och fortsätter försöka */
+#define WIFI_MAX_RETRY  10
+
+#endif

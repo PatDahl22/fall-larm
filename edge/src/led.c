@@ -42,13 +42,13 @@ void led_task(void *pvParameters) {
 
     while (1) {
         EventBits_t bits = xEventGroupGetBits(system_events);
-        
+
         if (bits & FALL_DETECTED_BIT) {
             led_blink_red();
         } else {
             led_off();
         }
-        
+
         vTaskDelay(pdMS_TO_TICKS(50));
     }
 }

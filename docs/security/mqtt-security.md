@@ -1,84 +1,73 @@
-# Syfte
-Detta dokument beskriver hur kommunikationen mellan edge-enheter (ESP32) och fog-hubben (Raspberry Pi) säkras. Fokus ligger på att skydda mot obehörig åtkomst, falska meddelanden och manipulation av data.
+# MQTT Security
 
-# Nuläge
-I nuvarande implementation används MQTT som kommunikationslager mellan edge och fog.
+## Nuläge
+MQTT används mellan edge och fog. Brokern (Mosquitto) kör på fog-hubben
+och lyssnar på port 1883 inom det lokala nätverket.
 
-- MQTT broker körs lokalt på fog-hubben
-- Kommunikation sker utan TLS
-- Meddelanden skickas via topics (t.ex. fallarm/events)
-- Payload innehåller sensordata och larmhändelser
+Projektet stödjer två driftlägen:
 
-# Risker
-Följande säkerhetsrisker har identifierats:
+- **Anonymt läge** (standard, demo-baseline) — vem som helst på nätverket
+  kan publicera och prenumerera. Används som utgångsläge för att visa
+  attackytan.
+- **Autentiserat läge** — klienter måste presentera giltiga credentials
+  för att få publicera eller prenumerera. Aktiveras via
+  `scripts/setup_mqtt_auth.sh`.
 
-- Trafik kan avlyssnas (sniffing) eftersom den inte är krypterad
-- Obehöriga enheter kan ansluta till MQTT-brokern
-- Falska larm kan skickas av angripare
-- Replay attacks där gamla meddelanden skickas igen
-- Payload kan manipuleras utan att upptäckas
-- Okända clients kan publicera på samma topics
+## Risker i anonymt läge
 
-# Säkerhetsmål
-Målet är att säkerställa att:
+| Hot | Konsekvens | Exempel |
+|-----|-----------|---------|
+| Sniffing | Angripare ser alla larm i klartext | `mosquitto_sub -t fallarm/events` |
+| Spoofing | Angripare skickar falska larm | Se `scripts/attack_demo.sh` |
+| Replay | Gammalt larm spelas upp igen | Tidigare inspelad payload |
+| Obehörig enhet | Okänd enhet publicerar till topic | IP-skanning + öppen broker |
 
-- Endast godkända enheter kan skicka data
-- Meddelanden är korrekta och inte manipulerade
-- Fog-hubben inte accepterar falska larm
-- Kommunikation kan skyddas mot avlyssning (på sikt)
-- Systemet är robust även utan full TLS-implementation
+## Implementerad mitigation: autentisering
 
-# Säkerhetsåtgärder (Design)
+Efter körning av `scripts/setup_mqtt_auth.sh` gäller följande:
 
-## 1. Validering av device-id
-- Varje edge-enhet ska ha ett unikt device-id
-- Fog-hubben kontrollerar att device-id är känt innan meddelandet accepteras
-- Okända enheter ignoreras eller loggas
+- `/etc/mosquitto/fallarm_passwd` innehåller lösenordshashar för två
+  demo-roller
+- `/etc/mosquitto/conf.d/fallarm-auth.conf` sätter
+  `allow_anonymous false` och pekar brokern på passwd-filen
+- Fog-hubben läser sina credentials från `fog/config/.env`
+- Simulatorn läser sina från `fog/config/.env.sim` (alt. CLI-flaggor)
+- En publicering från en klient utan credentials avvisas med
+  `Connection Refused: not authorised`
 
-## 2. Validering av MQTT topics
-- Endast definierade topics får användas (t.ex. `fallarm/events`)
-- Fog-hubben ska inte acceptera godtyckliga topics
-- Topics ska struktureras tydligt per enhet vid behov
+### Demo-credentials
 
-## 3. Payload-validering
-- Payload måste följa en definierad struktur (t.ex. JSON)
-- Obligatoriska fält ska kontrolleras (device_id, timestamp, typ av event)
-- Ogiltiga eller ofullständiga meddelanden ignoreras
+| Roll | Användarnamn | Lösenord |
+|------|--------------|----------|
+| Fog-hub (subscriber) | `fog-hub` | `pi-fallarm-2026` |
+| Edge-enhet (publisher) | `edge-device` | `sensor-fallarm-2026` |
 
-## 4. Skydd mot falska meddelanden
-- Meddelanden från okända device-id ska ignoreras
-- Felaktig struktur eller värden ska inte behandlas som riktiga larm
-- Fog-hubben ska logga misstänkta försök
+Dessa är **medvetet öppna demo-värden**. För produktion ska:
 
-## 5. Begränsning av access till broker
-- MQTT-brokern ska endast vara tillgänglig inom lokalt nätverk
-- Onödiga portar och extern access ska undvikas
-- Autentisering (username/password) kan införas som första steg
+- `.env` och `.env.sim` vara gitignored
+- Lösenord genereras starkt (t.ex. `openssl rand -base64 32`)
+- Varje fysisk edge-enhet ha unika credentials så att en komprometterad
+  enhet kan revokera utan att påverka övriga
+- Topic-ACL:er (`/etc/mosquitto/acl.conf`) begränsa så att edge-rollen
+  bara får publicera till `fallarm/events` och inte subscribe:a, medan
+  fog-rollen får subscribe:a men inte publicera
 
-## 6. TLS (framtida förbättring)
-- MQTT över TLS bör användas för att skydda mot sniffing
-- Certifikatbaserad autentisering kan införas vid högre säkerhetskrav
-- I detta projekt behandlas TLS som en designförbättring, inte full implementation
+## Nästa steg bortom demon
 
-# Enkel test / Proof of Concept
+1. **TLS** — kryptera transporten med certifikat (`certfile`, `keyfile`,
+   `cafile` i mosquitto.conf). Port 8883 istället för 1883.
+2. **Per-enhet-certifikat** — byt lösenord mot mTLS så att varje enhet
+   har ett unikt klientcertifikat signerat av en intern CA.
+3. **Topic-ACL:er** — fine-grained behörigheter per roll.
+4. **Rate-limiting** — begränsa antal meddelanden per tidsenhet per
+   klient för att mota replay/DoS.
+5. **Message signing** — signera payloads med HMAC så att även en komprometterad
+   broker inte kan modifiera data mellan edge och fog.
 
-Följande tester kan användas för att verifiera säkerheten:
+## Referenser
 
-## Test 1 – giltigt meddelande
-- Skicka ett korrekt MQTT-meddelande från edge
-- Förväntat resultat: meddelandet accepteras och lagras
-
-## Test 2 – okänd device
-- Skicka ett meddelande med ett okänt device-id
-- Förväntat resultat: meddelandet ignoreras eller loggas
-
-## Test 3 – ogiltig payload
-- Skicka ett meddelande med saknade eller felaktiga fält
-- Förväntat resultat: meddelandet ignoreras
-
-## Test 4 – falskt larm
-- Skicka ett meddelande som inte följer formatet för riktiga larm
-- Förväntat resultat: systemet ska inte behandla det som ett giltigt fall
-
-# Sammanfattning
-MQTT-kommunikationen är en central del av IoT Fall-Larm-systemet och utgör en viktig attackyta. Genom att validera device-id, topics och payload samt begränsa åtkomst till brokern kan systemet skyddas mot många vanliga attacker, även utan fullständig kryptering. TLS och starkare autentisering kan införas som framtida förbättringar.
+- `scripts/setup_mqtt_auth.sh` — aktivera auth
+- `scripts/disable_mqtt_auth.sh` — rollback till anonymt läge
+- `scripts/attack_demo.sh` — visar skillnaden före/efter auth
+- `config/mosquitto/fallarm-auth.conf` — drop-in-config för brokern
+- `config/mosquitto/README.md` — credentials och setup-instruktioner

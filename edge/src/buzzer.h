@@ -6,8 +6,8 @@
 
 
 void    buzzer_task(void *pvParameters);
-void    buzzer_init();
-void    buzzer_on();
-void    buzzer_off();
+void    buzzer_init(void);
+void    buzzer_on(void);
+void    buzzer_off(void);
 
 #endif
