@@ -18,18 +18,25 @@ idf_component_register(
         "wifi.c"
         "timesync.c"
         "mqtt.c"
-        "nvs_buffer.c"
         "publisher.c"
+        "nvs_buffer.c"
         "crypto.c"
     INCLUDE_DIRS
         "."
-    # Fas C-1: Bädda in CA-certifikatet som en C-array i firmware-imagen.
-    # ca.crt kopieras hit från fog/config/certs/ca.crt efter gen_certs.sh.
+    # Fas C-1: CA-certifikatet verifierar broker-identiteten vid TLS-handskakning.
+    # ca.crt kopieras hit från fog/config/certs/ca.crt efter gen_certs.sh:
+    #   cp fog/config/certs/ca.crt edge/src/ca.crt
     # ESP-IDF exponerar filen som: _binary_ca_crt_start / _binary_ca_crt_end
     #
-    # Fas C-3: Lägg till client.crt och client.key nedan för mTLS:
-    #   "client.crt"
-    #   "client.key"
+    # Fas C-3: client.crt + client.key är enhetens identitet vid mTLS.
+    # Kopieras från fog/config/certs/devices/esp32-c6-01/ efter gen_device_cert.sh:
+    #   cp fog/config/certs/devices/esp32-c6-01/client.crt edge/src/client.crt
+    #   cp fog/config/certs/devices/esp32-c6-01/client.key edge/src/client.key
+    # Exponeras som: _binary_client_crt_start/end och _binary_client_key_start/end
+    EMBED_TXTFILES
+        "ca.crt"
+        "client.crt"
+        "client.key"
     REQUIRES
         nvs_flash
         esp_wifi
