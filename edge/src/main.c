@@ -17,6 +17,7 @@
 #include "mqtt.h"
 #include "publisher.h"
 #include "crypto.h"
+#include "dht11.h"
 
 static const char *TAG = "MAIN";
 
@@ -70,7 +71,8 @@ void app_main(void) {
         return;
     }
 
-    /* 3. Logga vår identitet */
+    /* 3. Initiera och logga vår identitet */
+    device_id_init();                                /* genererar/laddar hemlig nyckel i NVS */
     ESP_LOGI(TAG, "Device: %s", device_id_get());
 
     /* 3b. Initiera Libsodium-kryptering. Om nyckel saknas/är default
@@ -81,7 +83,23 @@ void app_main(void) {
         return;
     }
 
-    /* 4. Sensor- och feedback-tasks */
+    /* 4. Sensor- och feedback-tasks.
+     *    dht11_init() körs synkront (blockerande 1,5 s) innan övriga tasks
+     *    startas — sensorn måste stabilisera sig innan första läsning. */
+    if (dht11_init() != ESP_OK) {
+        ESP_LOGW(TAG, "dht11_init misslyckades — temperature rapporteras som null");
+    } else {
+        /* Testavläsning vid boot — bekräftar att sensorn svarar korrekt. */
+        dht11_data_t test = {0};
+        if (dht11_read(&test) == ESP_OK) {
+            ESP_LOGI(TAG, "DHT11 OK — Temp: %.0f °C  Fukt: %.0f %%",
+                     test.temperature_c, test.humidity);
+        } else {
+            ESP_LOGW(TAG, "DHT11 svarade inte vid boot-test — kolla kopplingen på GPIO %d",
+                     DHT11_GPIO);
+        }
+    }
+
     xTaskCreate(accelerometer_task, "accel",     8192, NULL, 5, NULL);
     xTaskCreate(led_task,           "led",       4096, NULL, 4, NULL);
     xTaskCreate(buzzer_task,        "buzzer",    4096, NULL, 4, NULL);

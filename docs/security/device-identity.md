@@ -88,8 +88,8 @@ I (318) SECURITY: Hemlig nyckel laddad.
 | Unikhet | Garanterad | Extremt hög (32-bit random) |
 | Chip-krav | Kräver WiFi | Chip-oberoende |
 | NVS-lagring | Nej | Ja |
-| Hemlig nyckel | Nej | Ja (32 bytes) |
-| Integrerat i main.c | Ja | Ej ännu |
+| Hemlig nyckel | Ja (32 bytes, NVS) | Ja (32 bytes, NVS) |
+| Integrerat i main.c | Ja | Ja (via device_id_init) |
 
 ---
 
