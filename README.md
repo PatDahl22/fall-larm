@@ -1,299 +1,282 @@
-# IoT-Fall_Larm
-Ett IoT-baserat fall-larmssystem som kombinerar embedded system (ESP32) och en fog-hubb (Raspberry Pi) för att detektera fall och hantera larm i realtid.
+# Fall-Larm — IoT-baserat fallvarningssystem
 
-## Översikt
-
-### Systemarkitektur
-
-Systemet är uppbyggt enligt en Edge–Fog-arkitektur:
-
-- ESP32 (Edge) – samlar in sensordata och detekterar fall
-- MQTT (Mosquitto) – hanterar kommunikation mellan enheter
-- Raspberry Pi (Fog Hub) – tar emot, bearbetar och lagrar data
-- SQLite Database – lagrar larm och sensordata lokalt
-
-Målet är att skapa ett robust system som fungerar även utan internet.
+Ett inbyggt IoT-system som detekterar fall i realtid och larmar via en lokal fog-hubb. Byggd med ESP32-C6 (edge), Raspberry Pi (fog) och ett komplett säkerhetslager från chip till databas.
 
 ---
 
-## Arkitektur
+## Systemarkitektur
 
-ESP32 (Edge)
-↓
-MQTT (Mosquitto)
-↓
-Raspberry Pi (Fog Hub)
-↓
-SQLite Database
+```
+[ESP32-C6 armband]
+  • MMA8452Q accelerometer (I2C)
+  • 3-fas falldetektering (FreeRTOS)
+  • XChaCha20 krypterad payload (libsodium)
+  • NVS-buffer — håller larm vid nätverksavbrott
+        |
+        | MQTT/TLS port 8883
+        | mTLS — per-enhet-certifikat
+        ↓
+[Mosquitto broker — Raspberry Pi]
+  • fail2ban — skyddar mot brute-force
+        |
+        ↓
+[Python fog-service — Raspberry Pi]
+  • Dekrypterar payload (libsodium)
+  • Validerar och loggar larm
+  • Sparar i SQLCipher-databas (AES-256)
+  • Körs som systemd-tjänst
+```
 
+---
+
+## Vad som är implementerat
+
+### Fas A — Edge-hårdvara (ESP32-C6)
+- ESP32-C6-WROOM-1 (WiFi 6, BT 5, IEEE 802.15.4)
+- FreeRTOS-tasks: accelerometer, publisher, LED, buzzer, button
+- 3-fas falldetektering: fritt fall → impact → stillhet
+- MAC-baserad enhets-ID (`esp32-c6-XXXXXX`)
+- WiFi STA-mode med automatisk återanslutning
+- SNTP-tidssynkning mot `pool.ntp.org`
+- MQTT-autentisering med användarnamn/lösenord
+
+### Fas B — Datasäkerhet och robusthet
+- **B-1** Libsodium XChaCha20-Poly1305: alla MQTT-payloads krypteras på edge och dekrypteras på fog
+- **B-2** NVS-buffer (16 platser i flash): larm sparas lokalt om MQTT/WiFi är nere, skickas automatiskt när anslutningen återupprättas
+- **B-3** SQLCipher AES-256: databasen på Pi:n är fullständigt krypterad — en stulen disk läcker inga larmdata
+- **B-3** Data retention: automatisk radering efter 90 dagar (GDPR)
+- **B-3** Daglig krypterad backup
+
+### Fas C — Säkerhet i transit
+- **C-1** TLS (port 8883): all MQTT-trafik krypteras, ESP32-C6 verifierar broker-certifikatet mot intern CA
+- **C-2** fail2ban: automatisk IP-bannning efter 5 misslyckade inloggningsförsök på 120 sekunder
+- **C-3** mTLS: varje enhet har ett unikt CA-signerat certifikat — en komprometterad enhet kan revokeras utan att påverka övriga
+
+### Live-verifierat (2026-05-03)
+Hela kedjan testad med fysisk hårdvara:
+```
+ESP32-C6 → WiFi → MQTT/TLS (8883) → Mosquitto → fog-service → SQLCipher
+```
+- Fall detekterat på riktig C6, larm sparat i databasen
+- NVS-buffer verifierad: larm tappades inte när TLS låg nere
+
+---
 
 ## Projektstruktur
 
+```
 IoT-Fall_Larm/
-├── edge/ # ESP32 (Embedded system)
-│ ├── src/
-│ ├── include/
-│ ├── components/
-│ └── test/
+├── edge/                        # ESP32-C6 firmware (ESP-IDF + PlatformIO)
+│   ├── src/
+│   │   ├── main.c               # FreeRTOS-tasks, event-group, kö
+│   │   ├── accelerometer.c/h    # I2C-driver + 3-fas-detektering
+│   │   ├── mqtt.c/h             # esp-mqtt med TLS/mTLS
+│   │   ├── publisher.c/h        # Plockar kö, krypterar, publicerar
+│   │   ├── nvs_buffer.c/h       # Offline-buffer i NVS-flash
+│   │   ├── device_id.c/h        # MAC-baserad ID
+│   │   ├── wifi.c/h             # WiFi STA + reconnect
+│   │   ├── timesync.c/h         # SNTP
+│   │   ├── led.c/h              # Visuell larmindikator
+│   │   ├── buzzer.c/h           # Auditiv larmindikator
+│   │   └── button.c/h           # Reset-knapp
+│   ├── platformio.ini
+│   └── partitions.csv           # Custom 2 MB app-partition
 │
-├── fog/ # Raspberry Pi (Fog Hub)
-│ ├── src/
-│ ├── scripts/
-│ ├── database/
-│ └── config/
+├── fog/                         # Raspberry Pi fog-service
+│   ├── src/
+│   │   ├── main.py              # Startpunkt
+│   │   ├── alarm_service.py     # Larmlogik
+│   │   ├── database.py          # SQLCipher-integration
+│   │   └── mqtt_client.py       # MQTT-subscriber
+│   ├── scripts/
+│   │   ├── gen_certs.sh         # Skapar CA + server-certifikat
+│   │   ├── gen_device_cert.sh   # Skapar per-enhet-certifikat
+│   │   ├── setup_tls.sh         # Aktiverar TLS på Mosquitto
+│   │   ├── setup_mtls.sh        # Aktiverar mTLS på Mosquitto
+│   │   ├── setup_fail2ban.sh    # Installerar fail2ban-jail
+│   │   ├── run_demo.sh          # Startar fog-service
+│   │   ├── check_db.sh          # Visar senaste larm i databasen
+│   │   └── edge_simulator.py    # Simulerar ESP32 (utan hårdvara)
+│   └── config/
+│       ├── .env                 # MQTT-host, TLS-paths, DB-nyckel, krypto-nyckel
+│       ├── mosquitto/           # Mosquitto-konfigurationer (TLS, mTLS)
+│       ├── fail2ban/            # fail2ban-filter och jail
+│       └── certs/               # CA, server-certifikat, per-enhet-certifikat
 │
-├── shared/ # Gemensamma resurser
-│ └── protocols/
-│
-├── docs/ # Dokumentation
-│ ├── demo/
-│ └── architecture.md
-│
-└── tests/
+└── docs/
+    ├── architecture.md
+    ├── data-handling.md
+    ├── fas-c-sammanfattning.md
+    ├── live-verifiering-2026-05-03.md
+    ├── end-to-end-problem-och-losningar.md
+    └── security/
+```
 
 ---
 
-## ESP32 (Edge)
-Edge-enheten ansvarar för att samla in och analysera sensordata i realtid.
+## Hårdvara
 
-### Funktioner (design)
-- Läser sensordata (accelerometer, puls, temperatur)
-- Identifierar fall baserat på rörelsemönster
-- Filtrerar och bearbetar signaler
-- Skickar data via MQTT till fog-hubben
-- Kör realtidslogik med RTOS
+| Komponent | Modell | Status |
+|---|---|---|
+| Edge-processor | ESP32-C6-WROOM-1 (DevKitC-1) | ✅ Aktiv |
+| Accelerometer | MMA8452Q (I2C) | ✅ Ansluten |
+| Fog-hubb | Raspberry Pi Zero 2 W | ✅ Aktiv |
+| Temperatursensor | DS18B20 | Förberedd |
+| Pulsoximeter | MAX30102 | Ej implementerad |
+| RGB LED | 5050 SMD | ✅ Ansluten |
+| Knapp | Momentanknapp | ✅ Ansluten |
 
-### Status
-- Delvis implementerad / simulerad i (Fog Hub) demo
+### Pin-mappning (ESP32-C6-DevKitC-1)
 
----
-
-## MQTT (Mosquitto)
-MQTT används som kommunikationslager mellan edge och fog.
-
-### Funktioner
-- Publish/Subscribe-modell
-- Topic: fallarm/events
-- Låg latens och låg energiförbrukning
-- Möjliggör skalbar kommunikation mellan flera enheter
-
-### Status
-- Implementerad i demo (lokal broker utan TLS)
-
-## Raspberry Pi (Fog Hub)
-Fog-hubben tar emot, bearbetar och lagrar data från edge-enheter.
-
-### Funktioner
-- Tar emot MQTT-meddelanden (fallarm/events)
-- Validerar JSON payload
-- Sparar larm i SQLite-databas
-- Loggar i realtid
-- Hanterar clean shutdown (SIGINT / SIGTERM)
-
-### Implementerat (Fog-Hub)
-- MQTT-kommunikation
-- Fog hub i Python
-- SQLite databas
-- End-to-end dataflöde (simulerad ESP32)
-- Processhantering i Linux
-- Signalhantering (clean shutdown)
-
-## SQLite Database
-Databasen används för lokal lagring av larm och sensordata.
-
-### Funktioner
-- Lagrar fallhändelser
-- Sparar metadata (device_id, timestamp, sensordata)
-- Automatisk tabellskapning
-- Snabb och resurseffektiv lagring
-
-### Status
-- Implementerad i (Fog Hub) demo (okrypterad)
+| Funktion | GPIO |
+|---|---|
+| I2C SDA | 12 |
+| I2C SCL | 22 |
+| LED | 2 |
+| Knapp | 5 |
+| Buzzer | 1 |
 
 ---
 
-## Installation
+## Installation och uppstart
 
-### Quick Start
+### 1. Edge-firmware (Windows + PlatformIO)
 
-    cd fog
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-    bash scripts/run_demo.sh
+```powershell
+cd edge
 
-### Testa systemet
-Skicka testlarm:
+# Kopiera och fyll i WiFi-credentials (gitignorerad)
+copy src\wifi_config.h.example src\wifi_config.h
+notepad src\wifi_config.h
 
-    bash scripts/publish_test_alarm.sh
+# Bygg och flasha (ESP32-C6 ansluten via USB-C)
+pio run
+pio run --target upload
 
-Kontrollera databas:
+# Följ seriell logg
+pio device monitor
+```
 
-    bash scripts/check_db.sh
+**OBS:** Vid första bygget laddas ESP-IDF och toolchain ner — ta 5–15 min.
+Kontrollera COM-port i Enhetshanteraren om upload misslyckas (`upload_port` i `platformio.ini`).
+
+### 2. Fog-service och certifikat (Raspberry Pi)
+
+```bash
+# Klona repot på Pi:n
+cd ~/projekt/IoT-Fall_Larm
+
+# Skapa Python-miljö
+cd fog
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Generera CA + server-certifikat
+bash scripts/gen_certs.sh
+
+# Kopiera CA-certifikat till edge (för firmware-kompilering)
+cp config/certs/ca.crt ../edge/src/ca.crt
+
+# Aktivera TLS på Mosquitto (port 8883)
+bash scripts/setup_tls.sh
+
+# (Valfritt) Aktivera mTLS
+bash scripts/gen_device_cert.sh fog-hub
+bash scripts/gen_device_cert.sh esp32-c6-01
+bash scripts/setup_mtls.sh
+
+# (Valfritt) Aktivera fail2ban
+bash scripts/setup_fail2ban.sh
+```
+
+### 3. Konfigurera fog/.env
+
+```bash
+# Redigera fog/config/.env
+MQTT_HOST=192.168.0.67        # Pi:ns IP-adress
+MQTT_PORT=8883                 # TLS-port
+MQTT_TLS_CAFILE=config/certs/ca.crt
+FALLARM_DB_KEY=<32-byte hex>  # Kör: openssl rand -hex 32
+FALLARM_CRYPTO_KEY=<samma nyckel som i edge/src/crypto_config.h>
+```
+
+### 4. Starta fog-service
+
+```bash
+cd fog
+python3 -m src.main
+```
+
+Som systemd-tjänst:
+```bash
+sudo systemctl start fallarm-fog.service
+sudo systemctl status fallarm-fog.service
+journalctl -u fallarm-fog.service -f
+```
+
+### 5. Testa systemet
+
+```bash
+# Kontrollera databas (på Pi:n, från fog-mappen)
+bash scripts/check_db.sh
+
+# Simulera larm utan hårdvara
+python scripts/edge_simulator.py \
+  --port 8883 \
+  --tls-cafile config/certs/ca.crt \
+  --username edge-device \
+  --password sensor-fallarm-2026
+```
 
 ---
 
-## Begränsningar (Fog-Hub)
-- ESP32 är simulerad via script
-- MQTT körs utan TLS
-- Databasen är inte krypterad
-- Ingen autentisering
+## Säkerhetsöversikt
 
-## Framtida arbete
-- Integration med riktig ESP32
-- TLS (säker MQTT)
-- Krypterad databas (SQLCipher)
-- Mobilapplikation
+| Hot | Skydd | Status |
+|---|---|---|
+| Avlyssning på nätverket | TLS krypterar all MQTT-trafik | ✅ Fas C-1 |
+| MITM-attack (fejkad broker) | Certifikatverifiering mot intern CA | ✅ Fas C-1 |
+| Brute-force på inloggning | fail2ban bannr IP efter 5 fel / 120 s | ✅ Fas C-2 |
+| Obehörig enhet ansluter | mTLS — CA-signerat per-enhet-certifikat | ✅ Fas C-3 |
+| Payload-avlyssning | XChaCha20-Poly1305 (libsodium) | ✅ Fas B-1 |
+| Data läcker vid disktjuv | SQLCipher AES-256 | ✅ Fas B-3 |
+| Larm tappas vid nätverksavbrott | NVS-buffer (16 platser i flash) | ✅ Fas B-2 |
+| Gammal data (GDPR) | Automatisk radering efter 90 dagar | ✅ Fas B-3 |
+| Komprometterad enhet | Revokera enhetens certifikat (CRL) | 🔜 Fas D-2 |
 
-## Sammanfattning
-Detta projekt demonstrerar hur ett IoT-system kan byggas med fokus på:
+---
 
-- Robusthet
-- Realtidsbearbetning
-- Lokal lagring
-- Modulär arkitektur
+## Nästa steg — Fas D
 
-Systemet är designat för att kunna skalas och integreras med riktig hårdvara.
+- **D-1** Topic-ACL: begränsa varje enhet till exakt rätt MQTT-topics (write/read-only)
+- **D-2** Certifikatrevokering (CRL): blockera komprometterade enheter direkt utan att vänta på certifikats utgång
+- **D-3** Rate-limiting per klient: skydda broker mot message-flooding
+- **D-4** HMAC-signering av payload: bevisa att meddelanden inte modifierats i transit
+
+---
+
+## Känd begränsning
+
+Fog-servicen ansluter internt till Mosquitto på `127.0.0.1` (port 1883) om den kör på samma Pi som brokern. För fullt mTLS bör fog-klienten också konfigureras med klientcertifikat och port 8883. Puls (SpO2) och temperatur skickas som `null` i v1 — sensorerna är förberedda men inte integrerade.
 
 ---
 
 ## Team
+
 - Pattaravarat Dahl
 - Ossian Petermann
 - Mahdi Ahmadi
 - Enes Caner Geyve
 - Rasmus Söberg
 
-## Datum
-- 2026-02-23
+---
 
 ## Dokumentation
 
-- Systemarkitektur: docs/architecture.md
-- Datahantering: docs/data-handling.md
-- Fog-Hub: docs/demo/fog_demo.md
-- Fog Hub + Systemd: docs/notes/demo_session.md
-- Säkerhet: docs/security/
-
----
-
-## 1. Projektöversikt
-### 1.1 Mål
-Målet med detta projekt är att designa och visualisera ett IoT-baserat fallvarningssystem för äldre användare. Systemet syftar till att öka säkerheten och responstiden vid fall genom att automatiskt upptäcka incidenter och meddela utsedda kontakter såsom familjemedlemmar eller vårdgivare. Projektet fokuserar på systemarkitektur, datakommunikation och säkerhet, med särskild tonvikt på hur IoT-enheter, mobilapplikationer, backend-tjänster och externa aviseringstjänster samverkar inom en robust och tillförlitlig lösning.
-
-### 1.2 Omfattning
-Systemet ska i realtid avläsa, lagra biometrics samt bedöma allmäntillstånd för bärare av enheten. Syftet är inte diagnostik likställd av läkare utan enbart indikationer på potentiella hälsorisker baserat på förinställda parametrar.
-
-#### Ingår:
-- Fallidentifiering
-- Hälsodataövervakning
-- Avisering till kontaktpersoner
-
-#### Ingår ej
-- Medicinsk diagnos
-- Aktiv behandling eller vård
-
-### 1.3 Viktiga Leveranser
-
-## 2. Systemarkitektur
-### 2.1 Hårdvarukomponenter
-Följande hårdvarukomponenter ingår i systemet:
-- ESP32 H2 - ingår
-- Raspberry Pi zero 2 W - ingår
-- Temperatursensor: DS18B20 digital sensor - ingår
-- Accelerometer: 3-axlig accelerometer MMA8452Q - ingår ej
-- Pulsoximeter: MAX30102 - ingår ej
-- GPS-modul
-- WiFi / Bluetooth-modul - inbyggt i ESP32, Pi zero
-- Analog knapp: 2st Tryckknapp momentan - Ingår iaf en.
-- RGB LED: 5050 SMD LED - Ingår
-- RFID/NFC: RFID-RC522 - Ingår ej (Men vi har en)
-- SD-kort
-- Induktionsladdare
-- Mikrofon
-- Högtalare
-
-### 2.2 Mjukvarukomponenter
-
-### 2.3 Nätverkskonfiguration
-Systemet använder en IOT-nätverksarkitektur där edge-enhet(armband) samlar in sensordata och skickar all data till lokal gateway(hub). Kommunikation sker via MQTT QoS 2 för pålitligt dataöverföring, medan CoAp används för lätta trigger och kontrollmeddelande. Edge-enhet kör ett RTOS som hanterar sensormätning, falldetektering och nätverkskommunikation i realtid. RTOS ser till att larm och viktigt data prioriteras och skickas utan fördröjning. Gatewayen fungerar som MQTT-broker, hanterar autentisering och skickar vidare data till molnen via MQTT över TLS och HTTP/REST. Nätverket skyddas med brandvägg, kryptering och identitetsbaserad åtkomstkontroll för att säkerställa säker och pålitligt leverans av larmdata.
-
-## 3. Designprinciper
-### 3.1 Modularitet
-### 3.2 Skalbarhet
-### 3.3 Säkerhetsåtgärder
-### 3.4 Prestandaoptimering
-
-## 4. Utvecklingsprocess
-### 4.1 Utvecklingsverktyg och teknologier
-### 4.2 Versionshantering
-### 4.3 Testning och kvalitetssäkring
-
-## 5. Datahantering
-
-### 5.1 Datainsamling
-Datan samlas in genom armbandet som är utrustad med sensorer för rörelse och hälsodata. Enheten läser av sensorerna och jämföra värdena mot vissa gränsvärden för att kunna upptäcka avvikelser eller fall. För att spara data används en cirkulär buffer i RAM där det senaste datan lagras tillfälligt. Vissa datapunkter sparas även i krypterat flashminne via ESP-IDF. Alla insamlade data skickas vidare till hubben där den bearbetas och lagras.
-
-### 5.2 Databearbetning
-Databehandling sker båda i enhet och hubben. Edge-enhet analyserar data löpande och gör snabba beslut baserat på gränsvärden, detta minskar fördröjning och gör larmet snabbare. Hubben tar emot datan, kontrollerar det och lagrar den i en krypterad SQLite-database. Där kan datan också sorteras och prioriteras om det behövs. För att kunna visa historik i appen sammanställs data i tidsperioder, då kan appen enkelt skapa grafer och överskikter
-
-### 5.3 Datalagring
-Datalagring sker på två nivåer: lokalt på edge enheten och centralt på hubben.
-
-#### Lokal lagring på edge
-Edge enheten använder en cirkulär buffer i RAM för att tillfälligt lagra sensordata. Det möjliggör:
-- Realtidsanalys
-- Snabb dataåtkomst vid falldetektering
-- Minskad belastning på flashminnet
-
-Endas relevant data skrivs över till flashminnet, datapunkter från förbestämda intervaller samt händelser. Detta för att minska slitage på flashminnet på grund av begränsade skrivcykler.
-
-#### Central lagring i hub (fog)
-Hubben lagrar persistent data i en krypterad SQLite databas. Av datanintegritet och sekretes skäl använder vi:
-- SQLCipher för kryptering av databasen
-- Libsodium för säker hantering av kryptografiska nycklar
-
-#### Databasen är strukturerad med tabeller för:
-- Användardata
-- Sensorvärden
-- Händelser (Fall och larm)
-- Enhets loggar
-- Diagram för datahantering finns i Datahanterings-dokumentet.
-
-## 6. Utmaningar och lösningar
-Under projektets gång identifierade vi flera tekniska och arkitektoriska utmaningar.
-
-### Realtidskrav och latens
-Utmaning i att systemet måste reagera snabbt vid event då fördröjningar kan innebära brister i säkerheten.
-
-Lösningen var att lokal analys på edge nivå med hjälp av RTOS. Genom att köra sensorhantering och fallidentifiering i separata tasks kan systemet prioritera kritiska funktioner för att minska latens.
-
-### Begränsade resurser på edge enheten
-Enheten har begränsad RAM, CPU och flashminne. Vi löste detta genom:
-- Cirkulär buffer i RAM minnet möjliggör begränsa mängden aktuell data utan att behöva lagra onödiga datapunkter under längre perioder
-- Selektivt skriva över enbart relevanta datapunkter till flashminnet
-
-### Datasäkerhet och integritet
-Systemet hanterar känslig data som måste skyddas, detta uppnås genom:
-- Krypterad kommunikation
-- Krypterad SQLite-databas genom SQLCipher
-- Säker nyckelhantering med Libsodium
-- Separation av rådata och användaridentifierande information
-
-### Kommunikation mellan enheter
-Kommunikationen mellan enheterna har vi löst på följande vis:
-
-- Den primära dataöverföringen kommer att ske med MQTT över wifi, där fog enheten fungerar MQTT-broker och tar emot data via specifika topics.
-- TLS-kryptering används vid MQTT-kommunikation för att skydda data mellan edge och fog från avlyssning och manipulation
-- BLE kommer att användas för provisioning (SSID, lösenord, Device ID)
-
-## 7. Resultat och diskussion
-### 7.1 Projektresultat
-### 7.2 Analys av resultat
-### 7.3 Lärdomar
-
-## 8. Framtida arbete
-
-## 9. Referenser
-
-## 10. Bilagor
+- `docs/architecture.md` — Systemarkitektur (C4, topologi, komponentdiagram)
+- `docs/data-handling.md` — Dataflöde och lagringsstruktur
+- `docs/fas-c-sammanfattning.md` — Säkerhetsimplementation Fas C i detalj
+- `docs/live-verifiering-2026-05-03.md` — Verifieringsprotokoll med fysisk hårdvara
+- `docs/end-to-end-problem-och-losningar.md` — Felsökning och lärdomar
+- `docs/security/` — Hotmodell, säkerhetskrav, arkitektur
