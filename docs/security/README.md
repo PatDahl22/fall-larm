@@ -13,3 +13,4 @@ Den här mappen innehåller dokumentation för säkerhetsarkitekturen i IoT Fall
 - `security-architecture.md` – övergripande säkerhetsarkitektur
 - `security-demo.md` – demo / proof of concept
 - `security-review.md` – gap analysis och nästa steg
+- `device-identity.md` – två implementationer av device identity (ESP32-C6 vs ESP32-H2)
